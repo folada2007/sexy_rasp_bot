@@ -1,0 +1,15 @@
+.env
+bin/
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+.vscode/
+.idea/
+*.swp
+*.swo
+/vendor/
+.DS_Store
+Thumbs.db
