@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,28 +10,36 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/folada2007/sexy_rasp_bot/internal/domain/group"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/model"
-	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo"
+	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/dto"
+	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/repositories/middleware"
 )
 
 type ScheduleAPIRepository struct {
-	logger     repo.Logger
-	baseUrl    string
-	groupIdUrl string
-	client     *http.Client
+	logger  logger.Logger
+	baseUrl string
+	client  *http.Client
 }
 
-func NewScheduleAPIRepository(logger repo.Logger, baseUrl string) *ScheduleAPIRepository {
+func NewScheduleAPIRepository(logger logger.Logger, baseUrl string) *ScheduleAPIRepository {
+	trp := middleware.Chain(
+		middleware.WithDefaultHeaders,
+	)
+
 	return &ScheduleAPIRepository{
 		logger:  logger,
 		baseUrl: baseUrl,
-		client:  &http.Client{Timeout: 30 * time.Second},
+		client: &http.Client{
+			Timeout:   30 * time.Second,
+			Transport: trp,
+		},
 	}
 }
 
 func (s *ScheduleAPIRepository) FindByGroupId(id int, date string) (*model.Schedule, error) {
-	url := fmt.Sprintf("%s/get-rasp?date=%s&group=%d", s.baseUrl, date, id)
+	url := fmt.Sprintf("https://mfc.samgk.ru/schedule/api/get-rasp?date=%s&group=%d", date, id)
 
 	resp, err := s.client.Get(url)
 	if err != nil {
@@ -102,13 +111,33 @@ func (s *ScheduleAPIRepository) parseSchedule(body []byte, date string, group st
 	}, nil
 }
 
-func (s *ScheduleAPIRepository) GetGroupId(group string) (int, error) {
-	resp, err := s.client.Get(s.groupIdUrl)
+func (s *ScheduleAPIRepository) GetGroupId(name string) (int, error) {
+	req, err := http.NewRequest("GET", fmt.Sprintf("%s/groups", s.baseUrl), nil)
 	if err != nil {
-		s.logger.Error(fmt.Sprintf("failed get response from %s", s.groupIdUrl))
-		return 0, fmt.Errorf("error call groupId api: %s", err)
+		return 0, err
 	}
 
-	resp.Body.Close()
-	return 0, nil
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+
+	var responseItems dto.ItemsResponse
+
+	err = xml.NewDecoder(resp.Body).Decode(&responseItems)
+	if err != nil {
+		s.logger.Error("failed decode xml data", logger.Field{
+			"error": err,
+		})
+		return 0, fmt.Errorf("error parse xml data from sgk api: %s", err)
+	}
+
+	for _, item := range responseItems.Items {
+		if group.NormalizeString(name) == group.NormalizeString(item.Name) {
+			return item.Id, nil
+		}
+	}
+
+	return 0, fmt.Errorf("group id not found")
 }

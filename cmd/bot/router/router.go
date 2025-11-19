@@ -1,17 +1,19 @@
 package router
 
 import (
-	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo"
+	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
 )
 
 type Router struct {
-	logger               repo.Logger
-	sheduleAPIRepository repo.Shedule
+	logger logger.Logger
 }
 
-func NewRouter(logger repo.Logger, sheduleAPIRepository repo.Shedule) *Router {
+func NewRouter(logger logger.Logger) *Router {
 	return &Router{
-		logger:               logger,
-		sheduleAPIRepository: sheduleAPIRepository,
+		logger: logger,
 	}
 }
+
+
+
+

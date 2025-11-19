@@ -3,23 +3,30 @@ package logrus
 import (
 	"os"
 
-	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo"
+	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
 	"github.com/sirupsen/logrus"
 )
 
-type Logger struct{
+type LoggerFormat string
+
+const (
+	Text LoggerFormat = "text"
+	Json LoggerFormat = "json"
+)
+
+type LogrusLogger struct {
 	logger *logrus.Logger
 }
 
 type Config struct {
-    Level  string
-    Output *os.File
-    Format string
-    Caller bool
-    Colors bool
+	Level  string
+	Output *os.File
+	Format LoggerFormat
+	Caller bool
+	Colors bool
 }
 
-func NewLogger(cfg *Config) *Logger {
+func NewLogrusLogger(cfg *Config) *LogrusLogger {
 	logger := logrus.New()
 
 	lvl, err := logrus.ParseLevel(cfg.Level)
@@ -32,40 +39,52 @@ func NewLogger(cfg *Config) *Logger {
 		logger.SetOutput(cfg.Output)
 	}
 
-	if cfg.Format == "json" {
-        logger.SetFormatter(&logrus.JSONFormatter{})
-    } else {
-        logger.SetFormatter(&logrus.TextFormatter{
-            FullTimestamp: true,
-            ForceColors:   cfg.Colors,
-        })
-    }
+	if cfg.Format == Json {
+		logger.SetFormatter(&logrus.JSONFormatter{})
+	} else {
+		logger.SetFormatter(&logrus.TextFormatter{
+			FullTimestamp: true,
+			ForceColors:   cfg.Colors,
+		})
+	}
 
 	logger.SetReportCaller(cfg.Caller)
 
-	  return &Logger{logger: logger}
+	return &LogrusLogger{logger: logger}
 }
 
-func (l *Logger) Debug(msg string, fields ...repo.Field) {
-    l.logger.WithFields(toLogrusFields(fields)).Debug(msg)
+func (l *LogrusLogger) Debug(msg string, fields ...logger.Field) {
+	field := l.merge(fields...)
+	l.logger.WithFields(logrus.Fields(field)).Debug(msg)
 }
 
-func (l *Logger) Info(msg string, fields ...repo.Field) {
-    l.logger.WithFields(toLogrusFields(fields)).Info(msg)
+func (l *LogrusLogger) Info(msg string, fields ...logger.Field) {
+	field := l.merge(fields...)
+	l.logger.WithFields(logrus.Fields(field)).Info(msg)
 }
 
-func (l *Logger) Warn(msg string, fields ...repo.Field) {
-    l.logger.WithFields(toLogrusFields(fields)).Warn(msg)
+func (l *LogrusLogger) Warn(msg string, fields ...logger.Field) {
+	field := l.merge(fields...)
+	l.logger.WithFields(logrus.Fields(field)).Warn(msg)
 }
 
-func (l *Logger) Error(msg string, fields ...repo.Field) {
-    l.logger.WithFields(toLogrusFields(fields)).Error(msg)
+func (l *LogrusLogger) Error(msg string, fields ...logger.Field) {
+	field := l.merge(fields...)
+	l.logger.WithFields(logrus.Fields(field)).Error(msg)
 }
 
-func toLogrusFields(fields []repo.Field) logrus.Fields {
-    result := make(logrus.Fields)
-    for _, field := range fields {
-        result[field.Key] = field.Value
-    }
-    return result
+func (l *LogrusLogger) F(key string, value interface{}) logger.Field {
+	return logger.Field{key: value}
+}
+
+func (l *LogrusLogger) merge(fields ...logger.Field) logger.Field {
+	var field = logger.Field{}
+
+	for _, f := range fields {
+		for k, v := range f {
+			field[k] = v
+		}
+	}
+
+	return field
 }
