@@ -39,6 +39,12 @@ func WithDefaultHeaders(next http.RoundTripper) http.RoundTripper {
 		req.Header.Set("Referer", "https://mfc.samgk.ru/")
 		req.Header.Set("Connection", "keep-alive")
 
+		req.Header.Set("Sec-Fetch-Dest", "document")
+		req.Header.Set("Sec-Fetch-Mode", "navigate")
+		req.Header.Set("Sec-Fetch-Site", "none")
+		req.Header.Set("Sec-Fetch-User", "?1")
+		req.Header.Set("Upgrade-Insecure-Requests", "1")
+
 		return next.RoundTrip(req)
 	})
 }

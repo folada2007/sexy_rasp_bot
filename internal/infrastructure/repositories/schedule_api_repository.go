@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"sort"
 	"strconv"
@@ -22,6 +23,14 @@ type ScheduleAPIRepository struct {
 	baseUrl string
 	client  *http.Client
 }
+
+type WhatSearch string
+
+const (
+	byGroup   WhatSearch = "groups"
+	byTeacher WhatSearch = "teachers"
+	byRoom    WhatSearch = "rooms"
+)
 
 func NewScheduleAPIRepository(logger logger.Logger, baseUrl string) *ScheduleAPIRepository {
 	trp := middleware.Chain(
@@ -65,54 +74,29 @@ func (s *ScheduleAPIRepository) FindByGroupId(id int, date string) (*model.Sched
 
 }
 
-func (s *ScheduleAPIRepository) parseSchedule(body []byte, date string, group string) (*model.Schedule, error) {
-	var apiResponse dto.ScheduleResponse
+// func (s *ScheduleAPIRepository) GetScheduleFromSGKAPi(name string, state model.UserState) (int, error) {
 
-	if err := json.Unmarshal(body, &apiResponse.Data); err != nil {
-		s.logger.Error("failed unmarshal response body")
-		return nil, fmt.Errorf("error unmarshal body: %w", err)
+// }
+
+func (s *ScheduleAPIRepository) GetGroupId(name string, state model.UserState) (int, error) {
+	time.Sleep(time.Duration(rand.Intn(400)+200) * time.Millisecond)
+
+	var endPoint string
+	switch state {
+	case model.StateInputGroup:
+		endPoint = string(byGroup)
+	case model.StateInputTeacher:
+		endPoint = string(byTeacher)
+	case model.StateInputRoom:
+		endPoint = string(byRoom)
 	}
 
-	lessons := make([]model.Lesson, 0)
+	link := s.baseUrl + endPoint
+	s.logger.Info("", logger.Field{
+		"link": link,
+	})
 
-	for _, pairList := range apiResponse.Data {
-		for _, lessonList := range pairList {
-			for _, apiLesson := range lessonList {
-				if apiLesson.Name == "" {
-					continue
-				}
-
-				lesson := model.Lesson{
-					Name:     apiLesson.Name,
-					Pair:     apiLesson.Pair,
-					Teachers: apiLesson.Teachers,
-					Rooms:    apiLesson.Rooms,
-				}
-				lessons = append(lessons, lesson)
-				sort.Slice(lessons, func(i, j int) bool {
-					if lessons[i].Pair != lessons[j].Pair {
-						return lessons[i].Pair < lessons[j].Pair
-					}
-					return lessons[i].Pair < lessons[j].Pair
-				})
-			}
-		}
-	}
-
-	scheduleDate, err := time.Parse("2006-01-02", date)
-	if err != nil {
-		scheduleDate = time.Now()
-	}
-
-	return &model.Schedule{
-		Lessons: lessons,
-		Date:    scheduleDate,
-		Group:   group,
-	}, nil
-}
-
-func (s *ScheduleAPIRepository) GetGroupId(name string) (int, error) {
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/groups", s.baseUrl), nil)
+	req, err := http.NewRequest("GET", link, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -135,9 +119,69 @@ func (s *ScheduleAPIRepository) GetGroupId(name string) (int, error) {
 
 	for _, item := range responseItems.Items {
 		if group.NormalizeString(name) == group.NormalizeString(item.Name) {
+			s.logger.Info("find id ", logger.Field{
+				"id": item.Id,
+			})
 			return item.Id, nil
 		}
 	}
 
 	return 0, fmt.Errorf("group id not found")
+}
+
+func (s *ScheduleAPIRepository) FindByTeacherId(id int, date string) (*model.Schedule, error) {
+	return nil, nil
+}
+
+func (s *ScheduleAPIRepository) GetTeacherId(name string) (int, error) {
+	return 0, nil
+}
+
+func (s *ScheduleAPIRepository) parseSchedule(body []byte, date string, group string) (*model.Schedule, error) {
+	var apiResponse dto.ScheduleResponse
+
+	if err := json.Unmarshal(body, &apiResponse.Data); err != nil {
+		s.logger.Error("failed unmarshal response body")
+		return nil, fmt.Errorf("error unmarshal body: %w", err)
+	}
+
+	lessons := make([]model.Lesson, 0)
+
+	for _, pairList := range apiResponse.Data {
+		for _, lessonList := range pairList {
+			for _, apiLesson := range lessonList {
+				if apiLesson.Name == "" {
+					continue
+				}
+
+				lesson := model.Lesson{
+					Name:     apiLesson.Name,
+					Pair:     apiLesson.Pair,
+					Teachers: apiLesson.Teachers,
+					Rooms:    apiLesson.Rooms,
+					Zachet:   apiLesson.Zachet,
+					Exam:     apiLesson.Exam,
+					Group:    apiLesson.Group,
+				}
+				lessons = append(lessons, lesson)
+				sort.Slice(lessons, func(i, j int) bool {
+					if lessons[i].Pair != lessons[j].Pair {
+						return lessons[i].Pair < lessons[j].Pair
+					}
+					return lessons[i].Pair < lessons[j].Pair
+				})
+			}
+		}
+	}
+
+	scheduleDate, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		scheduleDate = time.Now()
+	}
+
+	return &model.Schedule{
+		Lessons: lessons,
+		Date:    scheduleDate,
+		Group:   group,
+	}, nil
 }

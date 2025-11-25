@@ -21,15 +21,15 @@ func NewBotService(logger logger.Logger, scheduleAPIRepository schedule.Schedule
 	}
 }
 
-func (bs *BotService) GetShedule(name string, date string) (*model.Schedule, error) {
+func (bs *BotService) GetShedule(name string, date string, state model.UserState) (*model.Schedule, error) {
 	if name == "" {
 		bs.logger.Error("group name is nil")
 		return nil, fmt.Errorf("group name cannot be nil")
 	}
 
 	normalizeGroupName := group.NormalizeString(name)
-
-	id, err := bs.scheduleAPIRepository.GetGroupId(normalizeGroupName)
+	
+	id, err := bs.scheduleAPIRepository.GetGroupId(normalizeGroupName, state)
 	if err != nil {
 		bs.logger.Error("failed get id :", logger.Field{
 			"error": err,

@@ -4,13 +4,16 @@ import (
 	"context"
 	"os"
 
-	"github.com/folada2007/sexy_rasp_bot/cmd/bot/router"
 	"github.com/folada2007/sexy_rasp_bot/internal/application/bot"
+	"github.com/folada2007/sexy_rasp_bot/internal/bot/handler/middleware"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
+	redisPkg "github.com/redis/go-redis/v9"
 
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/config"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/logger/logrus"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/repositories"
+
+	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/repositories/redis"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/services"
 )
 
@@ -39,16 +42,32 @@ func main() {
 
 	log.Info(cfg.Telegram.TelegramToken)
 
-	sheduleAPIRepository := repositories.NewScheduleAPIRepository(log, "https://mfc.samgk.ru/api")
-	router := router.NewRouter(log)
+	redisClient := redisPkg.NewClient(&redisPkg.Options{
+		Addr:     cfg.Redis.Addr,
+		Password: cfg.Redis.Password,
+		DB:       cfg.Redis.DB})
+
+	sheduleAPIRepository := repositories.NewScheduleAPIRepository(log, "https://mfc.samgk.ru/api/")
 	bs := services.NewBotService(log, sheduleAPIRepository)
+	userRepository := redis.NewRedisConnection(redisClient, log)
+	us := services.NewUserService(log, userRepository)
+	middle := middleware.NewFMSMiddleware(us, log)
+
+	pong, err := redisClient.Ping(context.Background()).Result()
+	if err != nil {
+		log.Error("Redis connection error: ", logger.Field{
+			"err": err,
+		})
+	}
+	log.Info("Redis connected:" + pong)
 
 	bot, err := bot.NewBotApi(
 		bot.WithLogger(log),
 		bot.WithConfiguration(cfg),
 		bot.WithSheduleAPIRepository(sheduleAPIRepository),
-		bot.WithRouter(router),
 		bot.WithBotServices(bs),
+		bot.WithUserService(us),
+		bot.WithFSMMiddleware(middle),
 	)
 
 	if err != nil {

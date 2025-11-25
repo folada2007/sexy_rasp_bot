@@ -11,4 +11,6 @@ type Lessons struct {
 	Teachers []string `json:"teacherName"`
 	Rooms    []string `json:"cab"`
 	Pair     int      `json:"pair"`
+	Zachet   int      `json:"zachet"`
+	Exam     int      `json:"exam"`
 }

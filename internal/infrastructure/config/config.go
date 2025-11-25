@@ -16,6 +16,12 @@ type BotConfiguration struct {
 	Logger struct {
 		LogLevel string `envconfig:"LOGGER_LEVEL" default:"info"`
 	}
+
+	Redis struct {
+		Addr string `envconfig:"REDIS_ADDR"`
+		Password string `envconfig:"REDIS_PASSWORD"`
+		DB int `envconfig:"REDIS_DB"`
+	}
 }
 
 func Load() (*BotConfiguration, error) {

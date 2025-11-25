@@ -9,8 +9,11 @@ type Schedule struct {
 }
 
 type Lesson struct {
-	Name    string
-	Pair    int
+	Name     string
+	Pair     int
 	Teachers []string
 	Rooms    []string
+	Zachet   int
+	Exam int
+	Group string
 }
