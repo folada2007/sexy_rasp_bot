@@ -28,7 +28,7 @@ func (bs *BotService) GetShedule(name string, date string, state model.UserState
 	}
 
 	normalizeGroupName := group.NormalizeString(name)
-	
+
 	id, err := bs.scheduleAPIRepository.GetGroupId(normalizeGroupName, state)
 	if err != nil {
 		bs.logger.Error("failed get id :", logger.Field{
@@ -37,7 +37,7 @@ func (bs *BotService) GetShedule(name string, date string, state model.UserState
 		return nil, err
 	}
 
-	schedule, err := bs.scheduleAPIRepository.FindByGroupId(id, date)
+	schedule, err := bs.scheduleAPIRepository.FindByGroupId(id, date, state)
 	if err != nil {
 		bs.logger.Error("failed get shedule", logger.Field{
 			"group_id": id,

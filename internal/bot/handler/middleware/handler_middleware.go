@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"errors"
+
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/model"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/services"
@@ -23,21 +25,32 @@ func NewFMSMiddleware(userService *services.UserService, logger logger.Logger) *
 
 func (m *FSMMiddleware) Register(state string, handler telebot.HandlerFunc) {
 	m.logger.Info("register new handler with ", logger.Field{
-		"state":   state,
+		"state": state,
 	})
 	m.handlers[state] = handler
 }
 
 func (m *FSMMiddleware) Middleware(next telebot.HandlerFunc) telebot.HandlerFunc {
 	return func(c telebot.Context) error {
-		user_name := c.Sender().Username
-
-		state, err := m.userService.GetState(user_name)
-		if err != nil {
-			state = model.StateIdle
+		user, err := m.userService.GetUser(int(c.Sender().ID))
+		if errors.Is(err, model.ErrUserNotFound) {
+			return next(c)
 		}
 
-		if handler, ok := m.handlers[string(state)]; ok {
+		m.logger.Info("user id is", logger.Field{
+			"id":    user.Id,
+			"state": user.State,
+		})
+
+		if err != nil {
+			m.logger.Error("FSM middleware: failed to get user", logger.Field{
+				"user_id": c.Sender().ID,
+				"error":   err,
+			})
+			return next(c)
+		}
+
+		if handler, ok := m.handlers[string(user.State)]; ok {
 			return handler(c)
 		}
 

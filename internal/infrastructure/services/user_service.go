@@ -1,41 +1,47 @@
 package services
 
 import (
+	"fmt"
+
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/model"
-	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/user"
 )
 
 type UserService struct {
-	logger         logger.Logger
-	UserRepository user.User
+	userRepository user.User
 }
 
-func NewUserService(logger logger.Logger, userRepository user.User) *UserService {
+func NewUserService(userRepository user.User) *UserService {
 	return &UserService{
-		logger:         logger,
-		UserRepository: userRepository,
+		userRepository: userRepository,
 	}
 }
 
-func (us *UserService) SetState(id int, usernama, state string) {
+func (us *UserService) CreateNewUser(id int, userName, state, date string) error {
 	user := model.User{
 		Id:       id,
-		UserName: usernama,
+		UserName: userName,
 		State:    model.UserState(state),
+		Date:     date,
 	}
 
-	us.UserRepository.SetUserState(user)
+	if err := us.userRepository.AddNewUser(user); err != nil {
+		return fmt.Errorf("error create new user %s", err)
+	}
+	return nil
 }
 
-func (us *UserService) GetState(userName string) (model.UserState, error) {
-	state, err := us.UserRepository.GetUserState(userName)
-	if err != nil {
-		us.logger.Error("error get state from redis", logger.Field{
-			"err":       err,
-			"user_name": userName,
-		})
+func (us *UserService) SetState(id int, state string) error {
+	if err := us.userRepository.SetUserState(id, model.UserState(state)); err != nil {
+		return fmt.Errorf("set user state: %s", err)
 	}
+	return nil
+}
 
-	return state, nil
+func (us *UserService) GetUser(id int) (*model.User, error) {
+	user, err := us.userRepository.GetUserInfo(id)
+	if err != nil {
+		return nil, err
+	}
+	return user, nil
 }

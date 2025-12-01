@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"io"
 	"math/rand"
-	"net/http"
 	"sort"
 	"strconv"
 	"time"
@@ -15,13 +13,13 @@ import (
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/model"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/dto"
-	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/repositories/middleware"
+	chrome "github.com/folada2007/sexy_rasp_bot/internal/infrastructure/services/open_chrome_service"
 )
 
 type ScheduleAPIRepository struct {
-	logger  logger.Logger
-	baseUrl string
-	client  *http.Client
+	logger           logger.Logger
+	baseUrl          string
+	chromeSafeClient *chrome.SafeClient
 }
 
 type WhatSearch string
@@ -32,39 +30,29 @@ const (
 	byRoom    WhatSearch = "rooms"
 )
 
-func NewScheduleAPIRepository(logger logger.Logger, baseUrl string) *ScheduleAPIRepository {
-	trp := middleware.Chain(
-		middleware.WithDefaultHeaders,
-	)
-
+func NewScheduleAPIRepository(logger logger.Logger, baseUrl string, chromeSafeClient *chrome.SafeClient) *ScheduleAPIRepository {
 	return &ScheduleAPIRepository{
-		logger:  logger,
-		baseUrl: baseUrl,
-		client: &http.Client{
-			Timeout:   30 * time.Second,
-			Transport: trp,
-		},
+		logger:           logger,
+		baseUrl:          baseUrl,
+		chromeSafeClient: chromeSafeClient,
 	}
 }
 
-func (s *ScheduleAPIRepository) FindByGroupId(id int, date string) (*model.Schedule, error) {
-	url := fmt.Sprintf("https://mfc.samgk.ru/schedule/api/get-rasp?date=%s&group=%d", date, id)
+func (s *ScheduleAPIRepository) FindByGroupId(id int, date string, state model.UserState) (*model.Schedule, error) {
+	var url string
 
-	resp, err := s.client.Get(url)
-	if err != nil {
-		s.logger.Debug("failed called sgk api")
-		return nil, fmt.Errorf("API request failed: %w", err)
+	switch state {
+	case model.StateInputGroup:
+		url = fmt.Sprintf("%s/schedule/api/get-rasp?date=%s&group=%d", s.baseUrl, date, id)
+	case model.StateInputTeacher:
+		url = fmt.Sprintf("%s/schedule/api/get-rasp?date=%s&teacher=%d", s.baseUrl, date, id)
+	case model.StateInputRoom:
+		url = fmt.Sprintf("%s/schedule/api/get-rasp?date=%s&cab=%d", s.baseUrl, date, id)
 	}
 
-	defer resp.Body.Close()
+	json := s.chromeSafeClient.OpenChromeSafe(url)
 
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		s.logger.Error("failed read body response: ")
-		return nil, fmt.Errorf("error read body: %w", err)
-	}
-
-	schedule, err := s.parseSchedule(body, date, strconv.Itoa(id))
+	schedule, err := s.parseSchedule([]byte(json), date, strconv.Itoa(id))
 	if err != nil {
 		s.logger.Error("failed get lessons array")
 		return nil, fmt.Errorf("error parse schedule: %w", err)
@@ -91,25 +79,16 @@ func (s *ScheduleAPIRepository) GetGroupId(name string, state model.UserState) (
 		endPoint = string(byRoom)
 	}
 
-	link := s.baseUrl + endPoint
+	link := s.baseUrl + "/api/" + endPoint
 	s.logger.Info("", logger.Field{
 		"link": link,
 	})
 
-	req, err := http.NewRequest("GET", link, nil)
-	if err != nil {
-		return 0, err
-	}
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
+	xmlResp := s.chromeSafeClient.OpenChromeSafe(link)
 
 	var responseItems dto.ItemsResponse
 
-	err = xml.NewDecoder(resp.Body).Decode(&responseItems)
+	err := xml.Unmarshal([]byte(xmlResp), &responseItems)
 	if err != nil {
 		s.logger.Error("failed decode xml data", logger.Field{
 			"error": err,

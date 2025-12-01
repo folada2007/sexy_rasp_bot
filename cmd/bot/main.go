@@ -12,6 +12,7 @@ import (
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/config"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/logger/logrus"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/repositories"
+	chrome "github.com/folada2007/sexy_rasp_bot/internal/infrastructure/services/open_chrome_service"
 
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/repositories/redis"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/services"
@@ -32,8 +33,10 @@ func buildLogger() logger.Logger {
 }
 
 func main() {
-
 	log := buildLogger()
+
+	client := chrome.GetSafeClient(log)
+	defer client.Close()
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -47,10 +50,10 @@ func main() {
 		Password: cfg.Redis.Password,
 		DB:       cfg.Redis.DB})
 
-	sheduleAPIRepository := repositories.NewScheduleAPIRepository(log, "https://mfc.samgk.ru/api/")
+	sheduleAPIRepository := repositories.NewScheduleAPIRepository(log, "https://mfc.samgk.ru", client)
 	bs := services.NewBotService(log, sheduleAPIRepository)
 	userRepository := redis.NewRedisConnection(redisClient, log)
-	us := services.NewUserService(log, userRepository)
+	us := services.NewUserService(userRepository)
 	middle := middleware.NewFMSMiddleware(us, log)
 
 	pong, err := redisClient.Ping(context.Background()).Result()
