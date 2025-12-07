@@ -27,9 +27,11 @@ func (r *Redis) AddNewUser(user model.User) error {
 	defer cancel()
 
 	cmd := r.client.HSet(ctx, fmt.Sprintf("user:%d", user.Id), map[string]interface{}{
-		"user_name": user.UserName,
-		"state":     string(user.State),
-		"date":      user.Date,
+		"user_name":   user.UserName,
+		"state":       string(user.State),
+		"search_type": string(user.SearchType),
+		"query":       user.Query,
+		"date":        user.Date,
 	})
 
 	if cmd.Err() != nil {
@@ -67,17 +69,21 @@ func (r *Redis) GetUserInfo(id int) (*model.User, error) {
 	}
 
 	r.logger.Warn("data", logger.Field{
-		"id": id,
-		"username" : data["user_name"],
-		"state" : data["state"],
-		"date" : data["date"],
+		"id":          id,
+		"username":    data["user_name"],
+		"state":       data["state"],
+		"search_type": data["search_type"],
+		"query":       data["query"],
+		"date":        data["date"],
 	})
 
 	return &model.User{
-		Id:       id,
-		UserName: data["user_name"],
-		State:    model.UserState(data["state"]),
-		Date:     data["date"],
+		Id:         id,
+		UserName:   data["user_name"],
+		State:      model.UserState(data["state"]),
+		SearchType: model.UserState(data["search_type"]),
+		Query:      data["query"],
+		Date:       data["date"],
 	}, nil
 }
 
@@ -90,6 +96,61 @@ func (r *Redis) SetUserState(id int, state model.UserState) error {
 		r.logger.Error("error set new state for user:", logger.Field{
 			"id":    id,
 			"state": string(state),
+			"error": err,
+		})
+		return fmt.Errorf("error: %s", err)
+	}
+
+	return nil
+}
+
+func (r *Redis) SetUserStateAndType(id int, state model.UserState, searchType model.UserState) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	err := r.client.HSet(ctx, fmt.Sprintf("user:%d", id), map[string]interface{}{
+		"state":       string(state),
+		"search_type": string(searchType),
+	}).Err()
+	if err != nil {
+		r.logger.Error("error set new state and type for user:", logger.Field{
+			"id":         id,
+			"state":      string(state),
+			"searchType": string(searchType),
+			"error":      err,
+		})
+		return fmt.Errorf("error: %s", err)
+	}
+
+	return nil
+}
+
+func (r *Redis) SetUserQuery(id int, query string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	err := r.client.HSet(ctx, fmt.Sprintf("user:%d", id), "query", query).Err()
+	if err != nil {
+		r.logger.Error("error set query for user:", logger.Field{
+			"id":    id,
+			"query": query,
+			"error": err,
+		})
+		return fmt.Errorf("error: %s", err)
+	}
+
+	return nil
+}
+
+func (r *Redis) SetUserDate(id int, date string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	err := r.client.HSet(ctx, fmt.Sprintf("user:%d", id), "date", date).Err()
+	if err != nil {
+		r.logger.Error("error set date for user:", logger.Field{
+			"id":    id,
+			"date":  date,
 			"error": err,
 		})
 		return fmt.Errorf("error: %s", err)

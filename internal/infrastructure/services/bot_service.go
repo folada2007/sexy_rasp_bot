@@ -27,24 +27,27 @@ func (bs *BotService) GetShedule(name string, date string, state model.UserState
 		return nil, fmt.Errorf("group name cannot be nil")
 	}
 
-	normalizeGroupName := group.NormalizeString(name)
-
-	id, err := bs.scheduleAPIRepository.GetGroupId(normalizeGroupName, state)
-	if err != nil {
-		bs.logger.Error("failed get id :", logger.Field{
-			"error": err,
-		})
-		return nil, err
+	switch state {
+	case model.StateInputRoom:
+		bs.logger.Info("вызов поиска по кабинету")
+		return bs.scheduleAPIRepository.FindScheduleByCabinet(name, date)
+	default:
+		normalizeGroupName := group.NormalizeString(name)
+		id, err := bs.scheduleAPIRepository.GetScheduleId(normalizeGroupName, state)
+		if err != nil {
+			return nil, err
+		}
+		return bs.scheduleAPIRepository.FindScheduleWithParams(id, date, state)
 	}
+}
 
-	schedule, err := bs.scheduleAPIRepository.FindByGroupId(id, date, state)
-	if err != nil {
-		bs.logger.Error("failed get shedule", logger.Field{
-			"group_id": id,
-			"error":    err,
-		})
-		return nil, err
+func (bs *BotService) IsGroupValid(name string, state model.UserState) (bool, error) {
+	switch state {
+	case model.StateInputRoom:
+		_, err := bs.scheduleAPIRepository.GetCabinet(name)
+		return err == nil, err
+	default:
+		_, err := bs.scheduleAPIRepository.GetScheduleId(name, state)
+		return err == nil, err
 	}
-
-	return schedule, nil
 }

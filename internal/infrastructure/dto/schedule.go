@@ -14,3 +14,4 @@ type Lessons struct {
 	Zachet   int      `json:"zachet"`
 	Exam     int      `json:"exam"`
 }
+

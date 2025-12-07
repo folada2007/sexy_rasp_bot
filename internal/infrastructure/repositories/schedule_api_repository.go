@@ -3,6 +3,7 @@ package repositories
 import (
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"math/rand"
 	"sort"
@@ -27,7 +28,7 @@ type WhatSearch string
 const (
 	byGroup   WhatSearch = "groups"
 	byTeacher WhatSearch = "teachers"
-	byRoom    WhatSearch = "rooms"
+	byRoom    WhatSearch = "cabs"
 )
 
 func NewScheduleAPIRepository(logger logger.Logger, baseUrl string, chromeSafeClient *chrome.SafeClient) *ScheduleAPIRepository {
@@ -38,7 +39,7 @@ func NewScheduleAPIRepository(logger logger.Logger, baseUrl string, chromeSafeCl
 	}
 }
 
-func (s *ScheduleAPIRepository) FindByGroupId(id int, date string, state model.UserState) (*model.Schedule, error) {
+func (s *ScheduleAPIRepository) FindScheduleWithParams(id int, date string, state model.UserState) (*model.Schedule, error) {
 	var url string
 
 	switch state {
@@ -50,23 +51,46 @@ func (s *ScheduleAPIRepository) FindByGroupId(id int, date string, state model.U
 		url = fmt.Sprintf("%s/schedule/api/get-rasp?date=%s&cab=%d", s.baseUrl, date, id)
 	}
 
-	json := s.chromeSafeClient.OpenChromeSafe(url)
+	content := s.chromeSafeClient.OpenChromeSafe(url)
 
-	schedule, err := s.parseSchedule([]byte(json), date, strconv.Itoa(id))
+	if s.chromeSafeClient.IsCaptcha(content) {
+		return nil, fmt.Errorf("captcha detected: %w", model.ErrCaptcha)
+	}
+
+	schedule, err := parseSchedule([]byte(content), date, strconv.Itoa(id))
 	if err != nil {
-		s.logger.Error("failed get lessons array")
-		return nil, fmt.Errorf("error parse schedule: %w", err)
+		if errors.Is(err, model.ErrScheduleNotFound) {
+			return nil, model.ErrScheduleNotFound
+		}
+		s.logger.Warn("failed get lessons array", logger.Field{
+			"group_id": id,
+			"error":    err,
+		})
+		return nil, fmt.Errorf("error parse schedule: %s", err)
 	}
 
 	return schedule, nil
 
 }
 
-// func (s *ScheduleAPIRepository) GetScheduleFromSGKAPi(name string, state model.UserState) (int, error) {
+func (s *ScheduleAPIRepository) FindScheduleByCabinet(cabinet string, date string) (*model.Schedule, error) {
+	url := fmt.Sprintf("%s/schedule/api/get-rasp?date=%s&cab=%s", s.baseUrl, date, cabinet)
 
-// }
+	content := s.chromeSafeClient.OpenChromeSafe(url)
 
-func (s *ScheduleAPIRepository) GetGroupId(name string, state model.UserState) (int, error) {
+	if s.chromeSafeClient.IsCaptcha(content) {
+		return nil, fmt.Errorf("captcha detected: %w", model.ErrCaptcha)
+	}
+
+	schedule, err := parseSchedule([]byte(content), date, cabinet)
+	if err != nil {
+		return nil, fmt.Errorf("error parse schedule: %s", err)
+	}
+
+	return schedule, nil
+}
+
+func (s *ScheduleAPIRepository) GetScheduleId(name string, state model.UserState) (int, error) {
 	time.Sleep(time.Duration(rand.Intn(400)+200) * time.Millisecond)
 
 	var endPoint string
@@ -75,8 +99,6 @@ func (s *ScheduleAPIRepository) GetGroupId(name string, state model.UserState) (
 		endPoint = string(byGroup)
 	case model.StateInputTeacher:
 		endPoint = string(byTeacher)
-	case model.StateInputRoom:
-		endPoint = string(byRoom)
 	}
 
 	link := s.baseUrl + "/api/" + endPoint
@@ -84,11 +106,15 @@ func (s *ScheduleAPIRepository) GetGroupId(name string, state model.UserState) (
 		"link": link,
 	})
 
-	xmlResp := s.chromeSafeClient.OpenChromeSafe(link)
+	content := s.chromeSafeClient.OpenChromeSafe(link)
+
+	if s.chromeSafeClient.IsCaptcha(content) {
+		return 0, fmt.Errorf("captcha detected: %w", model.ErrCaptcha)
+	}
 
 	var responseItems dto.ItemsResponse
 
-	err := xml.Unmarshal([]byte(xmlResp), &responseItems)
+	err := xml.Unmarshal([]byte(content), &responseItems)
 	if err != nil {
 		s.logger.Error("failed decode xml data", logger.Field{
 			"error": err,
@@ -108,19 +134,44 @@ func (s *ScheduleAPIRepository) GetGroupId(name string, state model.UserState) (
 	return 0, fmt.Errorf("group id not found")
 }
 
-func (s *ScheduleAPIRepository) FindByTeacherId(id int, date string) (*model.Schedule, error) {
-	return nil, nil
+func (s *ScheduleAPIRepository) GetCabinet(name string) (string, error) {
+	link := s.baseUrl + "/api/" + string(byRoom)
+
+	content := s.chromeSafeClient.OpenChromeSafe(link)
+
+	if s.chromeSafeClient.IsCaptcha(content) {
+		return "", fmt.Errorf("captcha detected: %w", model.ErrCaptcha)
+	}
+
+	var cabinetItemsResponse = dto.CabinetItemsResponse{}
+
+	err := xml.Unmarshal([]byte(content), &cabinetItemsResponse)
+	if err != nil {
+		s.logger.Error("failed decode xml data", logger.Field{
+			"error": err,
+		})
+		return "", fmt.Errorf("error parse xml data from sgk api: %s", err)
+	}
+
+	for _, item := range cabinetItemsResponse.Items {
+		if group.NormalizeString(name) == group.NormalizeString(item) {
+			s.logger.Info("find id ", logger.Field{
+				"cab": item,
+			})
+			return item, nil
+		}
+	}
+	return "", fmt.Errorf("group id not found")
 }
 
-func (s *ScheduleAPIRepository) GetTeacherId(name string) (int, error) {
-	return 0, nil
-}
-
-func (s *ScheduleAPIRepository) parseSchedule(body []byte, date string, group string) (*model.Schedule, error) {
+func parseSchedule(body []byte, date string, group string) (*model.Schedule, error) {
 	var apiResponse dto.ScheduleResponse
 
+	if len(body) <= 2 {
+		return nil, model.ErrScheduleNotFound
+	}
+
 	if err := json.Unmarshal(body, &apiResponse.Data); err != nil {
-		s.logger.Error("failed unmarshal response body")
 		return nil, fmt.Errorf("error unmarshal body: %w", err)
 	}
 

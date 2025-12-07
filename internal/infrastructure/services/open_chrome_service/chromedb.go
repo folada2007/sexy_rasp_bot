@@ -26,10 +26,18 @@ func GetSafeClient(logger logger.Logger) *SafeClient {
 		log.Println("start browser")
 
 		opts := append(chromedp.DefaultExecAllocatorOptions[:],
-			chromedp.Flag("headless", false),
-			chromedp.Flag("hide-scrollbars", false),
-			chromedp.Flag("mute-audio", false),
-			chromedp.WindowSize(1200, 800))
+			chromedp.Flag("headless", true),
+			chromedp.Flag("disable-gpu", true),
+			chromedp.Flag("no-sandbox", true),
+			chromedp.Flag("disable-dev-shm-usage", true), 
+			chromedp.Flag("remote-debugging-port", "9222"),
+			chromedp.Flag("disable-extensions", true),
+			chromedp.Flag("disable-default-apps", true),
+			chromedp.Flag("no-first-run", true),
+			chromedp.Flag("no-default-browser-check", true),
+			chromedp.UserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
+			chromedp.WindowSize(1920, 1080),
+		)
 
 		allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
 		ctx, cancel := chromedp.NewContext(allocCtx)
@@ -56,7 +64,7 @@ func (c *SafeClient) Close() {
 	}
 }
 
-func (c *SafeClient) OpenChromeSafe(link string) (string) {
+func (c *SafeClient) OpenChromeSafe(link string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -69,10 +77,6 @@ func (c *SafeClient) OpenChromeSafe(link string) (string) {
 		chromedp.ActionFunc(func(ctx context.Context) error {
 			var pageContent string
 			chromedp.Evaluate("document.body.innerHTML", &pageContent).Do(ctx)
-
-			if isCaptcha(pageContent) {
-				c.logger.Warn("captcha detected")
-			}
 
 			return nil
 		}),
@@ -89,7 +93,7 @@ func (c *SafeClient) OpenChromeSafe(link string) (string) {
 	return finalJSON
 }
 
-func isCaptcha(content string) bool {
+func (c *SafeClient) IsCaptcha(content string) bool {
 	return contains(content, "captcha") ||
 		contains(content, "recaptcha") ||
 		contains(content, "Подтвердите") ||

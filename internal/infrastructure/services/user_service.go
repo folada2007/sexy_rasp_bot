@@ -19,10 +19,12 @@ func NewUserService(userRepository user.User) *UserService {
 
 func (us *UserService) CreateNewUser(id int, userName, state, date string) error {
 	user := model.User{
-		Id:       id,
-		UserName: userName,
-		State:    model.UserState(state),
-		Date:     date,
+		Id:         id,
+		UserName:   userName,
+		State:      model.UserState(state),
+		SearchType: model.UserState(state),
+		Query:      "",
+		Date:       date,
 	}
 
 	if err := us.userRepository.AddNewUser(user); err != nil {
@@ -34,6 +36,27 @@ func (us *UserService) CreateNewUser(id int, userName, state, date string) error
 func (us *UserService) SetState(id int, state string) error {
 	if err := us.userRepository.SetUserState(id, model.UserState(state)); err != nil {
 		return fmt.Errorf("set user state: %s", err)
+	}
+	return nil
+}
+
+func (us *UserService) SetStateAndType(id int, state, searchType string) error {
+	if err := us.userRepository.SetUserStateAndType(id, model.UserState(state), model.UserState(searchType)); err != nil {
+		return fmt.Errorf("set user state and type: %s", err)
+	}
+	return nil
+}
+
+func (us *UserService) SetQuery(id int, query string) error {
+	if err := us.userRepository.SetUserQuery(id, query); err != nil {
+		return fmt.Errorf("set user query: %s", err)
+	}
+	return nil
+}
+
+func (us *UserService) SetDate(id int, date string) error {
+	if err := us.userRepository.SetUserDate(id, date); err != nil {
+		return fmt.Errorf("set user date: %s", err)
 	}
 	return nil
 }

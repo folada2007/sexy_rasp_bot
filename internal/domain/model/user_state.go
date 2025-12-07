@@ -12,9 +12,10 @@ const (
 )
 
 type User struct {
-	Id    int
-	UserName string
-	State UserState
-	Query string
-	Date  string
+	Id         int
+	UserName   string
+	State      UserState
+	SearchType UserState
+	Query      string
+	Date       string
 }

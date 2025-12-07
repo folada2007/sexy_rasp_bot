@@ -7,6 +7,7 @@ import (
 
 	"github.com/folada2007/sexy_rasp_bot/internal/bot/handler"
 	"github.com/folada2007/sexy_rasp_bot/internal/bot/handler/middleware"
+	"github.com/folada2007/sexy_rasp_bot/internal/domain/model"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/schedule"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/config"
@@ -132,13 +133,15 @@ func WithFSMMiddleware(m *middleware.FSMMiddleware) Options {
 func (b *BotApp) setupRoutes() {
 
 	searchKeybord := telebot.ReplyMarkup{}
+	calendarNavButton := telebot.InlineButton{Unique: "calendar_nav"}
+	calendarSelectButton := telebot.InlineButton{Unique: "calendar_select"}
 
-	h := handler.NewHandler(b.logger, b.botService, b.bot, *b.userService, &searchKeybord)
+	h := handler.NewHandler(b.logger, b.botService, b.bot, *b.userService, &searchKeybord, b.cfg.Telegram.TelegramAdmin)
 	b.bot.Use(b.FSMMiddleware.Middleware)
 
-	groupSearchButton := searchKeybord.Data("поиск по группе", "input_group")
-	teatcherSearchButton := searchKeybord.Data("поиск по учителю", "input_teacher")
-	roomSearchButton := searchKeybord.Data("поиск по кабинету", "input_room")
+	groupSearchButton := searchKeybord.Data("по группе", "input_group")
+	teatcherSearchButton := searchKeybord.Data("по учителю", "input_teacher")
+	roomSearchButton := searchKeybord.Data("по кабинету", "input_room")
 	searchKeybord.Inline(
 		searchKeybord.Row(groupSearchButton),
 		searchKeybord.Row(teatcherSearchButton),
@@ -148,29 +151,52 @@ func (b *BotApp) setupRoutes() {
 	b.bot.Handle(&groupSearchButton, func(c telebot.Context) error {
 		user_id := c.Sender().ID
 
-		b.userService.SetState(int(user_id), groupSearchButton.Unique)
+		b.userService.SetStateAndType(int(user_id), groupSearchButton.Unique, groupSearchButton.Unique)
+
+		_ = c.Respond()
+		deleteSearchMessage(c, b.bot)
 
 		return c.Send("Укажите название группы")
 	})
 	b.bot.Handle(&teatcherSearchButton, func(c telebot.Context) error {
 		user_id := c.Sender().ID
 
-		b.userService.SetState(int(user_id), teatcherSearchButton.Unique)
+		b.userService.SetStateAndType(int(user_id), teatcherSearchButton.Unique, teatcherSearchButton.Unique)
 
-		return c.Send("Укажите имя пидора которого ищите")
+		_ = c.Respond()
+		deleteSearchMessage(c, b.bot)
+
+		return c.Send("Укажите имя преподавателя которого ищите в формате ФИО")
 	})
 	b.bot.Handle(&roomSearchButton, func(c telebot.Context) error {
 		user_id := c.Sender().ID
 
-		b.userService.SetState(int(user_id), roomSearchButton.Unique)
+		b.userService.SetStateAndType(int(user_id), roomSearchButton.Unique, roomSearchButton.Unique)
 
-		return c.Send("Укажите номер ебучего кабинета")
+		_ = c.Respond()
+		deleteSearchMessage(c, b.bot)
+
+		return c.Send("Укажите номер ебучего кабинета в формате *5/512")
 	})
 
 	b.bot.Handle("/start", h.StartHandler)
-	b.bot.Handle("/registration",h.RegisterNewUser)
+	b.bot.Handle("/registration", h.RegisterNewUser)
 	b.FSMMiddleware.Register(groupSearchButton.Unique, h.GetScheduleHandler)
 	b.FSMMiddleware.Register(teatcherSearchButton.Unique, h.GetScheduleHandler)
 	b.FSMMiddleware.Register(roomSearchButton.Unique, h.GetScheduleHandler)
+	b.FSMMiddleware.Register(string(model.StateSelectDate), h.HandleDateSelection)
+	b.bot.Handle(&calendarNavButton, h.HandleDateSelection)
+	b.bot.Handle(&calendarSelectButton, h.HandleDateSelection)
 	b.bot.Handle(telebot.OnText, h.DefaultHandler)
+}
+
+func deleteSearchMessage(c telebot.Context, bot *telebot.Bot) {
+	if cb := c.Callback(); cb != nil && cb.Message != nil {
+		_ = bot.Delete(cb.Message)
+		return
+	}
+
+	if msg := c.Message(); msg != nil {
+		_ = bot.Delete(msg)
+	}
 }
