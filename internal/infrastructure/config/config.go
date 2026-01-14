@@ -27,6 +27,11 @@ type BotConfiguration struct {
 		Password string `envconfig:"REDIS_PASSWORD"`
 		DB       int    `envconfig:"REDIS_DB"`
 	}
+
+	Chrome struct {
+		URL    string `envconfig:"CHROME_URL" default:"ws://127.0.0.1:9222"`
+		ApiKey string `envconfig:"ANTI_CAPTCHA_API_KEY"`
+	}
 }
 
 func loadEnvIfExists(filename string) bool {

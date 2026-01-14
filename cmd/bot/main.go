@@ -36,13 +36,13 @@ func buildLogger() logger.Logger {
 func main() {
 	log := buildLogger()
 
-	client := chrome.GetSafeClient(log, "2b1456736a34ff8f1beab066830fad98")
-	defer client.Close()
-
 	cfg, err := config.Load()
 	if err != nil {
 		panic(err)
 	}
+
+	client := chrome.GetSafeClient(log, cfg.Chrome.ApiKey, cfg.Chrome.URL)
+	defer client.Close()
 
 	log.Info(cfg.Telegram.TelegramToken)
 

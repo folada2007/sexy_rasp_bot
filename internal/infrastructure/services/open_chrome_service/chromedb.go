@@ -59,12 +59,12 @@ func (c *SafeClient) SetManualMode(val bool) {
 	c.logger.Info("Ручной режим прокси: "+status, nil)
 }
 
-func GetSafeClient(l logger.Logger, apiKey string) *SafeClient {
+func GetSafeClient(l logger.Logger, apiKey string, chromeURL string) *SafeClient {
 	once.Do(func() {
 		l.Info("Инициализация браузерной системы...", nil)
 
 		opts := []chromedp.RemoteAllocatorOption{}
-		allocCtx, allocCancel := chromedp.NewRemoteAllocator(context.Background(), "ws://127.0.0.1:9222", opts...)
+		allocCtx, allocCancel := chromedp.NewRemoteAllocator(context.Background(), chromeURL, opts...)
 
 		instance = &SafeClient{
 			parentCtx:   allocCtx,

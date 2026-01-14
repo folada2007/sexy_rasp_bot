@@ -1,0 +1,45 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - redis
+      - chrome
+    environment:
+      - APP_ENV=production
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_ADMIN=${TELEGRAM_ADMIN}
+      - REDIS_ADDR=redis:6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - REDIS_DB=0
+      - CHROME_URL=ws://chrome:9222
+      - ANTI_CAPTCHA_API_KEY=${ANTI_CAPTCHA_API_KEY}
+    networks:
+      - bot-net
+
+  redis:
+    image: redis:alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - bot-net
+
+  chrome:
+    image: chromedp/headless-shell:latest
+    restart: unless-stopped
+    command:
+      - --remote-debugging-address=0.0.0.0
+      - --remote-debugging-port=9222
+      - --no-sandbox
+      - --disable-gpu
+      - --disable-software-rasterizer
+      - --disable-dev-shm-usage
+    networks:
+      - bot-net
+
+networks:
+  bot-net:
+
+volumes:
+  redis_data:
