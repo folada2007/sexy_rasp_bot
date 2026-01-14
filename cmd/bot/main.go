@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 
 	"github.com/folada2007/sexy_rasp_bot/internal/application/bot"
@@ -35,7 +36,7 @@ func buildLogger() logger.Logger {
 func main() {
 	log := buildLogger()
 
-	client := chrome.GetSafeClient(log)
+	client := chrome.GetSafeClient(log, "2b1456736a34ff8f1beab066830fad98")
 	defer client.Close()
 
 	cfg, err := config.Load()
@@ -71,6 +72,7 @@ func main() {
 		bot.WithBotServices(bs),
 		bot.WithUserService(us),
 		bot.WithFSMMiddleware(middle),
+		bot.WithSafeClient(client),
 	)
 
 	if err != nil {
@@ -79,6 +81,13 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	notifier := &chrome.TelegramNotifier{
+		Token:  cfg.Telegram.TelegramToken,
+		ChatID: fmt.Sprintf("%d", cfg.Telegram.TelegramAdmin),
+	}
+
+	go client.Watchdog(notifier)
 
 	bot.Run(ctx)
 }

@@ -1,6 +1,10 @@
 package config
 
 import (
+	"fmt"
+	"log"
+	"os"
+
 	"github.com/joho/godotenv"
 	"github.com/kelseyhightower/envconfig"
 )
@@ -25,17 +29,33 @@ type BotConfiguration struct {
 	}
 }
 
-func Load() (*BotConfiguration, error) {
-	_ = godotenv.Load()
+func loadEnvIfExists(filename string) bool {
+	if _, err := os.Stat(filename); err == nil {
+		if err := godotenv.Load(filename); err != nil {
+			log.Printf("Failed to load %s: %v", filename, err)
+			return false
+		}
+		log.Printf("Loaded environment from %s", filename)
+		return true
+	}
+	return false
+}
 
+func Load() (*BotConfiguration, error) {
 	env := Detect()
 
-	cfg := &BotConfiguration{}
+	if env.IsDevelopment() {
+		loadEnvIfExists(".env")
 
-	if err := envconfig.Process("", cfg); err != nil {
-		return nil, err
+		log.Printf("Development environment detected, using .env files")
+	} else {
+		log.Printf("Production environment detected, using system environment variables")
 	}
 
+	cfg := &BotConfiguration{}
+	if err := envconfig.Process("", cfg); err != nil {
+		return nil, fmt.Errorf("failed to process config: %w", err)
+	}
 	cfg.Environment = env
 	return cfg, nil
 }

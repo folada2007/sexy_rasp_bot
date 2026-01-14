@@ -1,6 +1,7 @@
 package group
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 )
@@ -20,4 +21,16 @@ func NormalizeString(input string) string {
 	}
 
 	return string(result)
+}
+
+func NormalizePairAndNumber(pair, number int) float64 {
+	if number == 0 {
+		return float64(pair)
+	}
+
+	return float64(pair) + float64(number)/10.0
+}
+
+func FormatFloat(f float64) string {
+	return fmt.Sprintf("%g", f)
 }

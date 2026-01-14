@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/model"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
@@ -32,6 +33,15 @@ func (m *FSMMiddleware) Register(state string, handler telebot.HandlerFunc) {
 
 func (m *FSMMiddleware) Middleware(next telebot.HandlerFunc) telebot.HandlerFunc {
 	return func(c telebot.Context) error {
+		msg := c.Message()
+		if msg != nil && strings.HasPrefix(msg.Text, "/") {
+			return next(c)
+		}
+
+		if c.Callback() != nil {
+			return next(c)
+		}
+
 		user, err := m.userService.GetUser(int(c.Sender().ID))
 		if errors.Is(err, model.ErrUserNotFound) {
 			return next(c)

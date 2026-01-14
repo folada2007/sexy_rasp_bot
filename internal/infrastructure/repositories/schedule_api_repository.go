@@ -38,7 +38,6 @@ func NewScheduleAPIRepository(logger logger.Logger, baseUrl string, chromeSafeCl
 		chromeSafeClient: chromeSafeClient,
 	}
 }
-
 func (s *ScheduleAPIRepository) FindScheduleWithParams(id int, date string, state model.UserState) (*model.Schedule, error) {
 	var url string
 
@@ -164,7 +163,7 @@ func (s *ScheduleAPIRepository) GetCabinet(name string) (string, error) {
 	return "", fmt.Errorf("group id not found")
 }
 
-func parseSchedule(body []byte, date string, group string) (*model.Schedule, error) {
+func parseSchedule(body []byte, date string, groupName string) (*model.Schedule, error) {
 	var apiResponse dto.ScheduleResponse
 
 	if len(body) <= 2 {
@@ -184,9 +183,11 @@ func parseSchedule(body []byte, date string, group string) (*model.Schedule, err
 					continue
 				}
 
+				normalizePair := group.NormalizePairAndNumber(apiLesson.Pair, apiLesson.Number)
+
 				lesson := model.Lesson{
 					Name:     apiLesson.Name,
-					Pair:     apiLesson.Pair,
+					Pair:     normalizePair,
 					Teachers: apiLesson.Teachers,
 					Rooms:    apiLesson.Rooms,
 					Zachet:   apiLesson.Zachet,
@@ -212,6 +213,6 @@ func parseSchedule(body []byte, date string, group string) (*model.Schedule, err
 	return &model.Schedule{
 		Lessons: lessons,
 		Date:    scheduleDate,
-		Group:   group,
+		Group:   groupName,
 	}, nil
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/folada2007/sexy_rasp_bot/internal/domain/group"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/model"
 	"github.com/folada2007/sexy_rasp_bot/internal/domain/repo/logger"
 	"github.com/folada2007/sexy_rasp_bot/internal/infrastructure/dto"
@@ -16,12 +17,13 @@ import (
 )
 
 type Handler struct {
-	logger        logger.Logger
-	botServices   *services.BotService
-	userService   *services.UserService
-	bot           *telebot.Bot
-	searchKeybord *telebot.ReplyMarkup
-	adminID       int64
+	logger           logger.Logger
+	botServices      *services.BotService
+	userService      *services.UserService
+	bot              *telebot.Bot
+	searchKeybord    *telebot.ReplyMarkup
+	forcedCallButton *telebot.ReplyMarkup
+	adminID          int64
 }
 
 func NewHandler(logger logger.Logger,
@@ -29,14 +31,16 @@ func NewHandler(logger logger.Logger,
 	bot *telebot.Bot,
 	userService services.UserService,
 	searchKeybord *telebot.ReplyMarkup,
+	forcedCallButton *telebot.ReplyMarkup,
 	adminID int64) *Handler {
 	return &Handler{
-		logger:        logger,
-		botServices:   botServices,
-		bot:           bot,
-		userService:   &userService,
-		searchKeybord: searchKeybord,
-		adminID:       adminID,
+		logger:           logger,
+		botServices:      botServices,
+		bot:              bot,
+		userService:      &userService,
+		searchKeybord:    searchKeybord,
+		forcedCallButton: forcedCallButton,
+		adminID:          adminID,
 	}
 }
 
@@ -141,6 +145,8 @@ func (h *Handler) GetScheduleHandler(c telebot.Context) error {
 		return c.Send("Не удалось сохранить запрос, попробуйте снова.")
 	}
 
+	h.logger.Debug(msg.Text)
+
 	exist, err := h.botServices.IsGroupValid(msg.Text, user.SearchType)
 	if !exist && !errors.Is(err, model.ErrCaptcha) {
 		switch user.SearchType {
@@ -153,8 +159,6 @@ func (h *Handler) GetScheduleHandler(c telebot.Context) error {
 		}
 	}
 
-	
-
 	if err := h.userService.SetState(user.Id, string(model.StateSelectDate)); err != nil {
 		h.logger.Error("failed to switch user to select date", logger.Field{
 			"user_id": user.Id,
@@ -162,6 +166,11 @@ func (h *Handler) GetScheduleHandler(c telebot.Context) error {
 		})
 		return c.Send("Не удалось подготовить календарь, попробуйте снова.")
 	}
+
+	return h.sendCalendar(c, time.Now())
+}
+
+func (h *Handler) ForceCalendarCallHandler(c telebot.Context) error {
 
 	return h.sendCalendar(c, time.Now())
 }
@@ -258,7 +267,7 @@ func (h *Handler) HandleDateSelection(c telebot.Context) error {
 				})
 				_ = h.resetUserContext(user.Id)
 				_ = h.deleteCallbackMessage(c)
-				return c.Send("Расписания нет. Возможно, праздничный или выходной день.")
+				return c.Send("Расписания нет. Возможно, праздничный или выходной день.", h.forcedCallButton)
 			}
 
 			h.logger.Error("", logger.Field{
@@ -277,24 +286,24 @@ func (h *Handler) HandleDateSelection(c telebot.Context) error {
 
 		_ = h.deleteCallbackMessage(c)
 
-		return c.Send(h.buildScheduleMessage(schedule), &telebot.SendOptions{
+		return c.Send(h.BuildScheduleMessage(schedule), &telebot.SendOptions{
 			ParseMode: telebot.ModeHTML,
-		})
+		}, h.forcedCallButton)
 	default:
 		return c.Send("Действие не поддерживается.")
 	}
 }
 
-func (h *Handler) buildScheduleMessage(schedule *model.Schedule) string {
+func (h *Handler) BuildScheduleMessage(schedule *model.Schedule) string {
 	var sb strings.Builder
 
-	pairs := make(map[int]dto.PairInfo)
+	pairs := make(map[float64]dto.PairInfo)
 	for _, lesson := range schedule.Lessons {
 		key := lesson.Pair
 
 		switch schedule.Date.Weekday() {
 		case time.Monday:
-			lesson.SetChangedTime()
+			lesson.SetMondeyTime()
 		default:
 			lesson.SetDefaultTime()
 		}
@@ -312,16 +321,20 @@ func (h *Handler) buildScheduleMessage(schedule *model.Schedule) string {
 					}
 				}
 			}
+
+			h.logger.Debug("debug time", logger.Field{
+				"time": lesson.Time,
+			})
 		}
 	}
 
-	keys := make([]int, 0, len(pairs))
+	keys := make([]float64, 0, len(pairs))
 
 	for i := range pairs {
 		keys = append(keys, i)
 	}
 
-	sort.Ints(keys)
+	sort.Float64s(keys)
 
 	sb.WriteString(fmt.Sprintf("<blockquote>"+
 		"<b>Расписание на %s | %s</b>"+
@@ -332,6 +345,8 @@ func (h *Handler) buildScheduleMessage(schedule *model.Schedule) string {
 
 	for _, v := range keys {
 		p := pairs[v]
+
+		smartPair := group.FormatFloat(v)
 
 		qualifyingType := ""
 
@@ -347,13 +362,13 @@ func (h *Handler) buildScheduleMessage(schedule *model.Schedule) string {
 		sb.WriteString(fmt.Sprintf(
 			"<blockquote>"+
 				"──────────✧──────────\n"+
-				"✧ <b>%s %d Пара   『%s』  </b>\n"+
+				"✧ <b>%s %s Пара 『%s』  </b>\n"+
 				"- %s\n"+
 				"- %s\n"+
 				"- %s\n"+
 				"──────────✧──────────\n"+
 				"</blockquote>",
-			qualifyingType, v, p.Time, p.Name, p.Teacher, p.Rooms,
+			qualifyingType, smartPair, p.Time, p.Name, p.Teacher, p.Rooms,
 		))
 
 	}
@@ -397,7 +412,7 @@ func (h *Handler) buildCalendarMarkup(current time.Time) *telebot.ReplyMarkup {
 	}
 	rows = append(rows, weekButtons)
 
-	firstWeekday := int(current.Weekday()+6) % 7 // Monday=0
+	firstWeekday := int(current.Weekday()+6) % 7
 	daysInMonth := current.AddDate(0, 1, -1).Day()
 
 	row := make([]telebot.InlineButton, 0, 7)
